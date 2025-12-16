@@ -1,0 +1,46 @@
+spec:
+  inputs:
+    job-prefix:
+      description: Prefix for job name
+    job-stage:
+      description: Stage to run component
+      default: test
+    job-rules:
+      type: array
+      description: An array of job rules
+      default:
+        - if: $CI_PIPELINE_SOURCE == "schedule"
+          when: never
+        - if: $CI_COMMIT_BRANCH
+    job-needs-artifacts:
+      type: boolean
+      description: Set to `true` to enable downloading artifacts from previous jobs listed in `needs:`
+      default: false
+    CURL_JQ_IMAGE:
+      description: The image containing the curl and jq binaries
+      default: "registry.gitlab.com/gitlab-ci-utils/curl-jq:latest"
+    COMPONENT_JOB_NAME:
+      description: The name of component job
+
+---
+
+"$[[ inputs.job-prefix | expand_vars ]]-$[[ inputs.COMPONENT_JOB_NAME | expand_vars ]]-job-added":
+  image: "$[[ inputs.CURL_JQ_IMAGE ]]"
+  stage: "$[[ inputs.job-stage ]]"
+  rules: "$[[ inputs.job-rules ]]"
+  needs:
+    - job: "$[[ inputs.COMPONENT_JOB_NAME | expand_vars ]]"
+      artifacts: "$[[ inputs.job-needs-artifacts ]]"
+  retry:
+    max: 2
+    when: script_failure
+  script:
+    - |
+      COMPONENT_JOB_NAME="$[[ inputs.COMPONENT_JOB_NAME | expand_vars]]"
+
+      route="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/pipelines/${CI_PIPELINE_ID}/jobs"
+      count=`curl --silent "$route" | jq -r --arg MATCH_REGEX "${COMPONENT_JOB_NAME}\$" 'map(select(.name | match($MATCH_REGEX))) | length'`
+      if [ "$count" != "1" ]; then
+        exit 1; else
+        echo "Component job ${COMPONENT_JOB_NAME} present"
+      fi

@@ -1,0 +1,16 @@
+include:
+  - component: $CI_SERVER_FQDN/components/renovate/renovate@~latest
+    inputs:
+      job-prefix: build
+      job-stage: build
+
+  - component: $CI_SERVER_FQDN/components/semantic-release/semantic-release@~latest
+    inputs:
+      job-prefix: release
+      job-stage: release
+      job-rules:
+        - if: $CI_PIPELINE_SOURCE == "schedule"
+          when: never
+        - if: $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH
+
+stages: [build, release]
